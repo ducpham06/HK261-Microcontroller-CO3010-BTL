@@ -22,7 +22,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "scheduler.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,7 +47,8 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+// Step 4.2 scheduler test
+uint32_t led2_task_id = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -57,7 +58,9 @@ static void MX_USART2_UART_Init(void);
 static void MX_I2C1_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
-
+void toggle_PA5(void);
+void toggle_PC9(void);
+void one_shot_test(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -97,7 +100,13 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  // Step 4.2 scheduler test (delay and period in 10 ms ticks)
+  SCH_Init();
+  SCH_Add_Task(toggle_PA5, 0, 50);                    // LD2 toggles every 0.5 s
+  led2_task_id = SCH_Add_Task(toggle_PC9, 0, 100);    // LED_2 toggles every 1 s
+  SCH_Add_Task(one_shot_test, 300, 0);                // Runs once after 3 s
 
+  HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -107,6 +116,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }
@@ -332,7 +342,25 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
+  if (htim->Instance != TIM2) return;
+  SCH_Update();
+}
 
+void toggle_PA5(void) {
+  HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+}
+
+void toggle_PC9(void) {
+  HAL_GPIO_TogglePin(LED_2_GPIO_Port, LED_2_Pin);
+}
+
+// After 3 s: stop the LED_2 task and leave LED_2 on.
+// LD2 keeps blinking, which shows the other task's timing is unaffected.
+void one_shot_test(void) {
+  SCH_Delete_Task(led2_task_id);
+  HAL_GPIO_WritePin(LED_2_GPIO_Port, LED_2_Pin, GPIO_PIN_SET);
+}
 /* USER CODE END 4 */
 
 /**
