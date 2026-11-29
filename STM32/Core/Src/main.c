@@ -23,6 +23,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
+#include "global.h"
+#include "lcd.h"
+#include "dht20.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,8 +50,6 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-// Step 4.2 scheduler test
-uint32_t led2_task_id = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -59,8 +60,7 @@ static void MX_I2C1_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 void toggle_PA5(void);
-void toggle_PC9(void);
-void one_shot_test(void);
+void show_environment(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -100,11 +100,16 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  // Step 4.2 scheduler test (delay and period in 10 ms ticks)
+  // LCD/DHT20 demo: read the DHT20 every 2 s and show it (delay and period in 10 ms ticks)
+  lcd_init();
+  dht20_init();
+  lcd_set_cursor(0, 0);
+  lcd_print_string("Reading DHT20...");
+
   SCH_Init();
-  SCH_Add_Task(toggle_PA5, 0, 50);                    // LD2 toggles every 0.5 s
-  led2_task_id = SCH_Add_Task(toggle_PC9, 0, 100);    // LED_2 toggles every 1 s
-  SCH_Add_Task(one_shot_test, 300, 0);                // Runs once after 3 s
+  SCH_Add_Task(toggle_PA5, 0, 50);            // Heartbeat: LD2 toggles every 0.5 s
+  SCH_Add_Task(dht20_trigger, 0, 200);        // Measure every 2 s (read 80 ms later)
+  SCH_Add_Task(show_environment, 10, 200);    // Show it 100 ms after each measurement
 
   HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
@@ -351,15 +356,24 @@ void toggle_PA5(void) {
   HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
 }
 
-void toggle_PC9(void) {
-  HAL_GPIO_TogglePin(LED_2_GPIO_Port, LED_2_Pin);
-}
+// "Temp: 25.3 C    " / "Humi: 60.1 %    " (trailing spaces clear old characters)
+void show_environment(void) {
+  int temp = temperature;
+  lcd_set_cursor(0, 0);
+  lcd_print_string("Temp: ");
+  if (temp < 0) lcd_print_string("-");
+  if (temp < 0) temp = -temp;
+  lcd_print_number(temp / 10);
+  lcd_print_string(".");
+  lcd_print_number(temp % 10);
+  lcd_print_string(" C    ");
 
-// After 3 s: stop the LED_2 task and leave LED_2 on.
-// LD2 keeps blinking, which shows the other task's timing is unaffected.
-void one_shot_test(void) {
-  SCH_Delete_Task(led2_task_id);
-  HAL_GPIO_WritePin(LED_2_GPIO_Port, LED_2_Pin, GPIO_PIN_SET);
+  lcd_set_cursor(1, 0);
+  lcd_print_string("Humi: ");
+  lcd_print_number(humidity / 10);
+  lcd_print_string(".");
+  lcd_print_number(humidity % 10);
+  lcd_print_string(" %    ");
 }
 /* USER CODE END 4 */
 
