@@ -1,21 +1,34 @@
 #include "main.h"
 #include "traffic_light.h"
 
+// TODO: signal pair that shows each color, from the test in step 3.2.
+// Bit 0 = signal A, bit 1 = signal B.
+#define CODE_OFF            0x0     // A = 0, B = 0
+#define CODE_RED            0x1     // A = 1, B = 0
+#define CODE_GREEN          0x2     // A = 0, B = 1
+#define CODE_AMBER          0x3     // A = 1, B = 1
+
 void traffic_set(int road, int color) {
-    // TODO: signal pair (A, B) for each color, from the table in step 3.2
-    GPIO_PinState a = GPIO_PIN_RESET;
-    GPIO_PinState b = GPIO_PIN_RESET;
+    uint8_t code = CODE_OFF;
     switch (color) {
-        case RED:       /* TODO: a = ...; b = ...; */ break;
-        case AMBER:     /* TODO */ break;
-        case GREEN:     /* TODO */ break;
-        case LIGHT_OFF: /* TODO */ break;
+        case RED:   code = CODE_RED;   break;
+        case AMBER: code = CODE_AMBER; break;
+        case GREEN: code = CODE_GREEN; break;
     }
 
-    // TODO: write the pair to the road's pins (User Labels from the .ioc)
-    //   road 1: TL1_A (D3), TL1_B (D4)    road 2: TL2_A (D5), TL2_B (D6)
-    //   e.g. HAL_GPIO_WritePin(TL1_A_GPIO_Port, TL1_A_Pin, a);
-    (void)road;
-    (void)a;
-    (void)b;
+    GPIO_TypeDef *port = TL2_A_GPIO_Port;
+    uint16_t pin_a = TL2_A_Pin;
+    uint16_t pin_b = TL2_B_Pin;
+    if (road == 1) port = TL1_A_GPIO_Port;
+    if (road == 1) pin_a = TL1_A_Pin;
+    if (road == 1) pin_b = TL1_B_Pin;
+
+    uint16_t high = 0;
+    if (code & 0x1) high |= pin_a;
+    if (code & 0x2) high |= pin_b;
+    uint16_t low = (pin_a | pin_b) & ~high;
+
+    // A and B of a road are on the same port, so one write changes both at the
+    // same instant and the light never shows an in-between combination
+    port->BSRR = ((uint32_t)low << 16) | high;
 }

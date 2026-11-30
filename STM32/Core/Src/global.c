@@ -10,6 +10,7 @@ int countdown1 = 5;
 int countdown2 = 3;
 
 int tune_value = 0;
+int blink_on = 0;
 
 int temperature = 0;
 int humidity = 0;
