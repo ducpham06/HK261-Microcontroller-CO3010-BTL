@@ -23,7 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
-#include "button.h"
+#include "traffic_light.h"
 #include "lcd.h"
 /* USER CODE END Includes */
 
@@ -49,9 +49,8 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-// Button demo: presses and holds counted per button
-int press_count[NUM_OF_BUTTONS];
-int hold_count[NUM_OF_BUTTONS];
+// Traffic light demo: colour shown on road 1 (road 2 is two colours ahead)
+int demo_color = LIGHT_OFF;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -61,7 +60,7 @@ static void MX_USART2_UART_Init(void);
 static void MX_I2C1_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
-void button_demo(void);
+void traffic_demo(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -101,16 +100,13 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  // Button demo (delay and period in 10 ms ticks)
+  // Traffic light demo (delay and period in 10 ms ticks)
   lcd_init();
-  lcd_set_cursor(0, 0);
-  lcd_print_string("Press 0 0 0 0 0");
-  lcd_set_cursor(1, 0);
-  lcd_print_string("Hold  0 0 0 0 0");
+  traffic_set(1, LIGHT_OFF);
+  traffic_set(2, LIGHT_OFF);
 
   SCH_Init();
-  SCH_Add_Task(button_read, 0, 1);    // Read the buttons first in every tick
-  SCH_Add_Task(button_demo, 0, 1);
+  SCH_Add_Task(traffic_demo, 0, 100);     // Next colour every 1 s
 
   HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
@@ -353,24 +349,30 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
   SCH_Update();
 }
 
-// LCD columns 6, 8, 10, 12, 14 = buttons 1, 2, 3, 4, USER: last digit of
-// how many times each was pressed (row 0) and long-pressed (row 1).
-// BTN_1 also toggles LD2, BTN_USER toggles LED_2.
-void button_demo(void) {
-  for (int i = 0; i < NUM_OF_BUTTONS; i++) {
-    int pressed = isButtonPressed(i);
-    int held = isButtonLongPressed(i);
-    if (pressed && i == BUTTON_1) HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
-    if (pressed && i == BUTTON_USER) HAL_GPIO_TogglePin(LED_2_GPIO_Port, LED_2_Pin);
-    if (!pressed && !held) continue;
+// Each road: the colour sent and its A/B signals, e.g. "1:AMBER  A1 B1".
+// If the module shows another colour, fix the CODE_ values in traffic_light.c.
+void traffic_demo(void) {
+  static const char *const color_name[4] = {"OFF  ", "RED  ", "AMBER", "GREEN"};
+  demo_color = (demo_color + 1) % 4;
+  int color2 = (demo_color + 2) % 4;
+  traffic_set(1, demo_color);
+  traffic_set(2, color2);
 
-    press_count[i] += pressed;
-    hold_count[i] += held;
-    lcd_set_cursor(0, 6 + 2 * i);
-    lcd_print_number(press_count[i] % 10);
-    lcd_set_cursor(1, 6 + 2 * i);
-    lcd_print_number(hold_count[i] % 10);
-  }
+  lcd_set_cursor(0, 0);
+  lcd_print_string("1:");
+  lcd_print_string(color_name[demo_color]);
+  lcd_print_string("  A");
+  lcd_print_number(HAL_GPIO_ReadPin(TL1_A_GPIO_Port, TL1_A_Pin));
+  lcd_print_string(" B");
+  lcd_print_number(HAL_GPIO_ReadPin(TL1_B_GPIO_Port, TL1_B_Pin));
+
+  lcd_set_cursor(1, 0);
+  lcd_print_string("2:");
+  lcd_print_string(color_name[color2]);
+  lcd_print_string("  A");
+  lcd_print_number(HAL_GPIO_ReadPin(TL2_A_GPIO_Port, TL2_A_Pin));
+  lcd_print_string(" B");
+  lcd_print_number(HAL_GPIO_ReadPin(TL2_B_GPIO_Port, TL2_B_Pin));
 }
 /* USER CODE END 4 */
 
