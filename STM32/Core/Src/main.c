@@ -23,9 +23,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "scheduler.h"
-#include "global.h"
+#include "button.h"
 #include "lcd.h"
-#include "dht20.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -50,6 +49,9 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+// Button demo: presses and holds counted per button
+int press_count[NUM_OF_BUTTONS];
+int hold_count[NUM_OF_BUTTONS];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -59,8 +61,7 @@ static void MX_USART2_UART_Init(void);
 static void MX_I2C1_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
-void toggle_PA5(void);
-void show_environment(void);
+void button_demo(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -100,16 +101,16 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
-  // LCD/DHT20 demo: read the DHT20 every 2 s and show it (delay and period in 10 ms ticks)
+  // Button demo (delay and period in 10 ms ticks)
   lcd_init();
-  dht20_init();
   lcd_set_cursor(0, 0);
-  lcd_print_string("Reading DHT20...");
+  lcd_print_string("Press 0 0 0 0 0");
+  lcd_set_cursor(1, 0);
+  lcd_print_string("Hold  0 0 0 0 0");
 
   SCH_Init();
-  SCH_Add_Task(toggle_PA5, 0, 50);            // Heartbeat: LD2 toggles every 0.5 s
-  SCH_Add_Task(dht20_trigger, 0, 200);        // Measure every 2 s (read 80 ms later)
-  SCH_Add_Task(show_environment, 10, 200);    // Show it 100 ms after each measurement
+  SCH_Add_Task(button_read, 0, 1);    // Read the buttons first in every tick
+  SCH_Add_Task(button_demo, 0, 1);
 
   HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
@@ -352,28 +353,24 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
   SCH_Update();
 }
 
-void toggle_PA5(void) {
-  HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
-}
+// LCD columns 6, 8, 10, 12, 14 = buttons 1, 2, 3, 4, USER: last digit of
+// how many times each was pressed (row 0) and long-pressed (row 1).
+// BTN_1 also toggles LD2, BTN_USER toggles LED_2.
+void button_demo(void) {
+  for (int i = 0; i < NUM_OF_BUTTONS; i++) {
+    int pressed = isButtonPressed(i);
+    int held = isButtonLongPressed(i);
+    if (pressed && i == BUTTON_1) HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+    if (pressed && i == BUTTON_USER) HAL_GPIO_TogglePin(LED_2_GPIO_Port, LED_2_Pin);
+    if (!pressed && !held) continue;
 
-// "Temp: 25.3 C    " / "Humi: 60.1 %    " (trailing spaces clear old characters)
-void show_environment(void) {
-  int temp = temperature;
-  lcd_set_cursor(0, 0);
-  lcd_print_string("Temp: ");
-  if (temp < 0) lcd_print_string("-");
-  if (temp < 0) temp = -temp;
-  lcd_print_number(temp / 10);
-  lcd_print_string(".");
-  lcd_print_number(temp % 10);
-  lcd_print_string(" C    ");
-
-  lcd_set_cursor(1, 0);
-  lcd_print_string("Humi: ");
-  lcd_print_number(humidity / 10);
-  lcd_print_string(".");
-  lcd_print_number(humidity % 10);
-  lcd_print_string(" %    ");
+    press_count[i] += pressed;
+    hold_count[i] += held;
+    lcd_set_cursor(0, 6 + 2 * i);
+    lcd_print_number(press_count[i] % 10);
+    lcd_set_cursor(1, 6 + 2 * i);
+    lcd_print_number(hold_count[i] % 10);
+  }
 }
 /* USER CODE END 4 */
 
