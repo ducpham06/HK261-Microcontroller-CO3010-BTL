@@ -4,30 +4,137 @@
 #include "software_timer.h"
 #include "traffic_light.h"
 
+/* Get the currently saved duration */
+static int tuning_stored_value(void)
+{
+    switch (status)
+    {
+        case TUNE_RED:
+            return time_red;
+
+        case TUNE_AMBER:
+            return time_amber;
+
+        case TUNE_GREEN:
+            return time_green;
+
+        default:
+            return 0;
+    }
+}
+
+/* Validate and save the edited duration */
+static void tuning_save(void)
+{
+    if (tune_value >= 1 && tune_value <= 99)
+    {
+        switch (status)
+        {
+            case TUNE_RED:
+
+                if (tune_value > time_amber)
+                {
+                    time_red = tune_value;
+                    time_green = time_red - time_amber;
+                }
+                break;
+
+            case TUNE_AMBER:
+
+                if (tune_value < time_red)
+                {
+                    time_amber = tune_value;
+                    time_green = time_red - time_amber;
+                }
+                break;
+
+            case TUNE_GREEN:
+
+                if (time_amber + tune_value <= 99)
+                {
+                    time_green = tune_value;
+                    time_red = time_amber + time_green;
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    /* Restore the saved value if invalid */
+    tune_value = tuning_stored_value();
+}
+
 void fsm_tuning_run(void) {
+    if (status != TUNE_RED &&
+        status != TUNE_AMBER &&
+        status != TUNE_GREEN)
+    {
+        return;
+    }
+    traffic_set(1, RED);
+    traffic_set(2, RED);
+
+    setTimer(TIMER_BLINK, 0);
+    blink_on = 1;
+
+    int next = isButtonPressed(BUTTON_1);
+    int save = isButtonPressed(BUTTON_3);
+
+    int inc = isButtonPressed(BUTTON_2);
+    int inc_long = isButtonLongPressed(BUTTON_2);
+
+    int dec = isButtonPressed(BUTTON_4);
+    int dec_long = isButtonLongPressed(BUTTON_4);
+
+    if(next){
     switch (status) {
         case TUNE_RED:
-            // TODO: TIMER_BLINK expired: restart it, blink_on = !blink_on, both roads RED or LIGHT_OFF
-            // TODO: BTN_2 press or long press: tune_value + 1 (99 -> 1); BTN_4 press or long press: tune_value - 1 (1 -> 99)
-            // TODO: BTN_3: save if valid (needs tune_value > time_amber: time_red = tune_value, time_green = time_red - time_amber); then tune_value = the stored value
-            // TODO: BTN_1 -> TUNE_AMBER: tune_value = time_amber, blink_on = 1, both roads AMBER, restart TIMER_BLINK (unsaved value dropped)
+            status = TUNE_AMBER;
+            tune_value = time_amber;
             break;
 
         case TUNE_AMBER:
-            // TODO: TIMER_BLINK expired: restart it, blink_on = !blink_on, both roads AMBER or LIGHT_OFF
-            // TODO: BTN_2 press or long press: tune_value + 1 (99 -> 1); BTN_4 press or long press: tune_value - 1 (1 -> 99)
-            // TODO: BTN_3: save if valid (needs tune_value < time_red: time_amber = tune_value, time_green = time_red - time_amber); then tune_value = the stored value
-            // TODO: BTN_1 -> TUNE_GREEN: tune_value = time_green, blink_on = 1, both roads GREEN, restart TIMER_BLINK (unsaved value dropped)
+            status = TUNE_GREEN;
+            tune_value = time_green;
             break;
 
         case TUNE_GREEN:
-            // TODO: TIMER_BLINK expired: restart it, blink_on = !blink_on, both roads GREEN or LIGHT_OFF
-            // TODO: BTN_2 press or long press: tune_value + 1 (99 -> 1); BTN_4 press or long press: tune_value - 1 (1 -> 99)
-            // TODO: BTN_3: save if valid (needs time_amber + tune_value <= 99: time_green = tune_value, time_red = time_amber + time_green); then tune_value = the stored value
-            // TODO: BTN_1 -> AUTO_RED1_GREEN2: countdown1 = time_red, countdown2 = time_green, traffic_set(1, RED), traffic_set(2, GREEN), setTimer(TIMER_COUNTDOWN, 1000) (unsaved value dropped)
-            break;
+            /* Discard unsaved value */
+            tune_value = time_green;
+            blink_on = 0;
 
-        default:
+            /* Reset automatic countdown */
+            countdown1 = time_red;
+            countdown2 = time_green;
+
+            /* Safe traffic light transition */
+            traffic_set(1, RED);
+            traffic_set(2, GREEN);
+
+            /* Reset timers */
+            setTimer(TIMER_MANUAL, 0);
+            setTimer(TIMER_COUNTDOWN, 1000);
+
+            status = AUTO_RED1_GREEN2;
             break;
+        }
+        return;
+    }
+    /* Button 3: Validate and save */
+    if (save) {
+        tuning_save();
+        return;
+    }
+    /* BTN_2 and BTN_4: Press or long press */
+    int increase = inc || inc_long;
+    int decrease = dec || dec_long;
+
+    if (increase && !decrease){
+        tune_value = (tune_value >= 99) ? 1 : tune_value + 1;
+    }
+    else if (decrease && !increase){
+        tune_value = (tune_value <= 1)  ? 99 : tune_value - 1;
     }
 }
