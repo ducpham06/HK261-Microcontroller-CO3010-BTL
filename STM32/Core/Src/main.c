@@ -22,7 +22,18 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
+#include <string.h>
+#include "global.h"
+#include "scheduler.h"
+#include "software_timer.h"
+#include "button.h"
+#include "traffic_light.h"
+#include "lcd.h"
+#include "dht20.h"
+#include "fsm_automatic.h"
+#include "fsm_manual.h"
+#include "fsm_tuning.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -47,7 +58,6 @@ TIM_HandleTypeDef htim2;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -57,7 +67,7 @@ static void MX_USART2_UART_Init(void);
 static void MX_I2C1_Init(void);
 static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
-
+void lcd_refresh(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -97,7 +107,25 @@ int main(void)
   MX_I2C1_Init();
   MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  lcd_init();
+  dht20_init();
 
+  // Start in AUTO_RED1_GREEN2 (status and countdowns start so in global.c)
+  traffic_set(1, RED);
+  traffic_set(2, GREEN);
+  setTimer(TIMER_COUNTDOWN, 1000);
+
+  // Delay and period in 10 ms ticks. Tasks due on the same tick run in this order.
+  SCH_Init();
+  SCH_Add_Task(timer_run, 0, 1);
+  SCH_Add_Task(button_read, 0, 1);
+  SCH_Add_Task(fsm_automatic_run, 0, 1);
+  SCH_Add_Task(fsm_manual_run, 0, 1);
+  SCH_Add_Task(fsm_tuning_run, 0, 1);
+  SCH_Add_Task(dht20_trigger, 0, 200);    // Measure every 2 s (read 80 ms later)
+  SCH_Add_Task(lcd_refresh, 0, 25);       // Redraw the LCD every 250 ms
+
+  HAL_TIM_Base_Start_IT(&htim2);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -107,6 +135,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    SCH_Dispatch_Tasks();
   }
   /* USER CODE END 3 */
 }
@@ -332,7 +361,68 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
+  if (htim->Instance != TIM2) return;
+  SCH_Update();
+}
 
+// Builds both LCD lines from status and the globals; the FSMs never touch the LCD.
+// A line is only sent when its text changed (about 7 ms per line over I2C).
+//   Automatic: "AUTO 1:R05 2:G03"  Manual: "MANUAL  1:R  2:G"  -> line 2: "T:25.3C H:60.1%"
+//   Tuning:    "TUNE RED    07s"  -> line 2: "Saved: 05s"
+void lcd_refresh(void) {
+  static char shown[2][17];
+  char line[2][64];                 // Room for any value; cut to 16 below
+  char road1 = ' ';
+  char road2 = ' ';
+
+  switch (status) {
+    case AUTO_RED1_GREEN2: case MAN_RED1_GREEN2: road1 = 'R'; road2 = 'G'; break;
+    case AUTO_RED1_AMBER2: case MAN_RED1_AMBER2: road1 = 'R'; road2 = 'A'; break;
+    case AUTO_GREEN1_RED2: case MAN_GREEN1_RED2: road1 = 'G'; road2 = 'R'; break;
+    case AUTO_AMBER1_RED2: case MAN_AMBER1_RED2: road1 = 'A'; road2 = 'R'; break;
+  }
+
+  int temp = temperature;
+  char sign = ' ';
+  if (temp < 0) sign = '-';
+  if (temp < 0) temp = -temp;
+  snprintf(line[1], 64, "T:%c%d.%dC H:%d.%d%%", sign, temp / 10, temp % 10, humidity / 10, humidity % 10);
+
+  switch (status) {
+    case AUTO_RED1_GREEN2: case AUTO_RED1_AMBER2: case AUTO_GREEN1_RED2: case AUTO_AMBER1_RED2:
+      snprintf(line[0], 64, "AUTO 1:%c%02d 2:%c%02d", road1, countdown1, road2, countdown2);
+      break;
+    case MAN_RED1_GREEN2: case MAN_RED1_AMBER2: case MAN_GREEN1_RED2: case MAN_AMBER1_RED2:
+      snprintf(line[0], 64, "MANUAL  1:%c  2:%c", road1, road2);
+      break;
+    case TUNE_RED:
+      snprintf(line[0], 64, "TUNE RED    %02ds", tune_value);
+      snprintf(line[1], 64, "Saved: %02ds", time_red);
+      break;
+    case TUNE_AMBER:
+      snprintf(line[0], 64, "TUNE AMBER  %02ds", tune_value);
+      snprintf(line[1], 64, "Saved: %02ds", time_amber);
+      break;
+    case TUNE_GREEN:
+      snprintf(line[0], 64, "TUNE GREEN  %02ds", tune_value);
+      snprintf(line[1], 64, "Saved: %02ds", time_green);
+      break;
+    default:
+      snprintf(line[0], 64, "STATE %d", status);
+      break;
+  }
+
+  for (int row = 0; row < 2; row++) {
+    int length = (int)strlen(line[row]);
+    if (length < 16) memset(line[row] + length, ' ', 16 - length);   // Pad so old characters are cleared
+    line[row][16] = '\0';
+    if (strcmp(line[row], shown[row]) == 0) continue;
+    lcd_set_cursor(row, 0);
+    lcd_print_string(line[row]);
+    strcpy(shown[row], line[row]);
+  }
+}
 /* USER CODE END 4 */
 
 /**

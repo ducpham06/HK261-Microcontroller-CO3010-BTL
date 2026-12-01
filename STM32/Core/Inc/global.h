@@ -20,7 +20,8 @@
 #define TUNE_AMBER          22
 #define TUNE_GREEN          23
 
-// TODO: add states for extra features (e.g. an LCD menu), if any
+#define MANUAL_TIMEOUT_MS   10000   // Manual mode returns to automatic after 10 s idle
+#define BLINK_TOGGLE_MS     250     // Tuning: toggle every 250 ms -> 2 Hz blinking
 
 extern int status;
 
@@ -33,8 +34,9 @@ extern int time_green;
 extern int countdown1;
 extern int countdown2;
 
-// Tuning mode: value being edited (saved only when confirmed)
+// Tuning mode: value being edited (saved only with BTN_3), blink state of the lights
 extern int tune_value;
+extern int blink_on;
 
 // Latest DHT20 reading, in tenths (253 = 25.3)
 extern int temperature;
