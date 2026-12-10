@@ -2,7 +2,7 @@
 #include "lcd.h"
 
 // TODO: 7-bit address from the I2C scan (step 3.4). Common values: 0x27, 0x3F, 0x21.
-#define LCD_ADDR            (0x27 << 1)
+#define LCD_ADDR            (0x21 << 1)
 
 // PCF8574 backpack wiring (the usual one): P0 = RS, P2 = EN, P3 = backlight, P4-P7 = D4-D7
 #define LCD_RS              0x01
