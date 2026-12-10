@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define SCH_MAX_TASKS       20
+#define SCH_INVALID_TASK_ID UINT32_MAX
 #define SCH_TICK_MS         10      // Must equal the timer interrupt period
 
 typedef struct {
