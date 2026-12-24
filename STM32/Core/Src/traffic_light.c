@@ -3,9 +3,9 @@
 // TODO: signal pair that shows each color, from the test in step 3.2.
 // Bit 0 = signal A, bit 1 = signal B.
 #define CODE_OFF            0x0     // A = 0, B = 0
+#define CODE_GREEN          0x1     // A = 0, B = 1
+#define CODE_AMBER          0x2     // A = 1, B = 1
 #define CODE_RED            0x3     // A = 1, B = 0
-#define CODE_GREEN          0x2     // A = 0, B = 1
-#define CODE_AMBER          0x1     // A = 1, B = 1
 
 void traffic_set(int road, int color) {
     uint8_t code = CODE_OFF;
